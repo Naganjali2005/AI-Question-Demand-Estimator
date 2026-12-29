@@ -1,210 +1,123 @@
-# Generalized AI Question Demand Estimation System
-### Technical Approach, Architecture, Evaluation & Results Report
+# Estimating Relative Monthly Demand for AI Questions in India
 
-**Prepared for:** Wakefit Assessment (Zolilo Hiring Test)  
-**Target Market:** India (English-language natural language prompts on ChatGPT, Gemini & Perplexity)  
-**Live Prototype:** Streamlit Dashboard (`app.py`, running locally at `http://localhost:8501`)  
-**Tech Stack:** Python 3.10 · Streamlit · Pandas · NumPy · Plotly · spaCy (`en_core_web_sm`) · Sentence Transformers (`all-MiniLM-L6-v2`) · Scikit-learn · Hugging Face Datasets · Requests · tqdm
+**Project Overview:** A domain-agnostic prototype that estimates the relative monthly demand for natural language questions asked by Indian users on AI platforms such as ChatGPT, Gemini, and Perplexity.  
+**Repository:** https://github.com/Naganjali2005/AI-Question-Demand-Estimator  
+**Core Stack:** Python 3.10 · Streamlit · Pandas · NumPy · Plotly · spaCy (`en_core_web_sm`) · Sentence Transformers (`all-MiniLM-L6-v2`) · Scikit-learn · Hugging Face Datasets · Requests · tqdm
 
 ---
 
-## 1. Executive Summary
+## 1. The Problem and How I Approached It
 
-AI platforms (ChatGPT, Gemini, Perplexity) do not publicly disclose per-prompt monthly volume counts. Rather than fabricating exact prompt counts, this project delivers a **generalized, zero-hardcoding, zero-upload system** that estimates a **Relative Monthly Demand Index (0–100)**, **cohort relative share (%)**, **demand tier**, and a **calibrated confidence score (strictly capped at 85%)** by fusing five complementary indirect demand proxies:
+AI assistants do not publish how many times users ask a specific question each month. Because there is no public ground truth for individual prompt volumes, pretending to output exact monthly prompt counts would only create misleading numbers.
 
-1. **Google Autocomplete / Suggest API (India, live)** — real-time Indian query demand & suggestion relevance
-2. **Wikimedia Monthly Pageviews REST API (live)** — real human Wikipedia readership for NLP-extracted topic concepts
-3. **Google Trends India** — 92-day daily relative search interest (dynamically parsed)
-4. **WildChat-1M India** — 856 real Indian user prompts streamed from 10,000 Hugging Face conversations
-5. **Ahrefs Free Keyword Generator** — optional local ordinal band enrichment (never treated as exact volume, never scraped)
+Instead, I framed the problem around what *can* be measured honestly using public data: estimating a **relative demand index (0–100)**, each question's **share within the group (%)**, a plain **demand tier**, and a **confidence score** that reflects how strong and consistent the underlying evidence actually is.
 
-**Bottom-Line Ranking on Initial Wakefit Test Questions:**
-1. *Which is the best mattress in India?* — **37.7 / 100** (**28.8%** share, Confidence: **61.2% Medium**)
-2. *Which mattress is good for back pain?* — **37.5 / 100** (**28.7%** share, Confidence: **59.3% Medium**)
-3. *Is Wakefit better than Sleepwell?* — **29.7 / 100** (**22.7%** share, Confidence: **56.2% Medium**)
-4. *Which mattress should I buy under ₹20,000?* — **25.9 / 100** (**19.8%** share, Confidence: **57.1% Medium**)
-
-**Generalization Proof:** Tested unmodified on 4 unrelated domains (iPhone vs Samsung, running shoes, coding laptops, SIP mutual funds) — **zero false CSV matches** (`Trends = None` on all 4), scored cleanly in real time using live India APIs.
+I also wanted the system to work like a real tool rather than a one-off spreadsheet script:
+- **No hardcoding:** There are no product names, brands, keywords, or fixed questions anywhere in the logic. Any question from any category runs through the exact same pipeline.
+- **No manual file uploads:** A user can open the app, type any list of questions, and get results immediately using live public endpoints plus a pre-streamed AI conversation sample.
+- **Transparent reasoning:** Every score can be expanded in the UI to inspect the exact autocomplete suggestions, Wikipedia pages, Google Trends matches, AI prompt matches, and confidence breakdown behind it.
 
 ---
 
-## 2. Architecture & End-to-End Pipeline
+## 2. System Pipeline and Data Sources
 
-```text
-Any Natural Language Questions (Zero Uploads Required)
-        │
-        ▼
-[1] NLP Preprocessing (src/nlp_processor.py)
-    • spaCy en_core_web_sm (+ regex fallback)
-    • Currency & numeral normalization ("₹20,000" → "20000", "Rs. 15k" → "15000")
-    • Domain-agnostic intent detection (comparison / price_budget / problem_solution / recommendation)
-    • Search query candidate + core topic concept extraction
-        │
-        ▼
-[2] Parallel Indirect Demand Signals
-    ├── Live Google Suggest IN (gl=in, client=chrome) ........... default weight: 28%
-    ├── Google Trends India CSV (auto-parsed metadata & <1) ..... default weight: 28%
-    ├── Live Wikimedia Pageviews API (last 3 complete months) ... default weight: 14%
-    ├── WildChat-1M India Stream (HF Datasets, 856 prompts) ..... default weight: 15%
-    └── Ahrefs Ordinal CSV (optional, log10 tier 0–6) ........... default weight: 15%
-        │
-        ▼
-[3] Semantic Matching (src/semantic_matcher.py)
-    • Dense 384-dim embeddings (all-MiniLM-L6-v2, local_files_only=True + in-memory cache)
-    • Stricter 0.55 cosine threshold for keyword matching (prevents cross-domain false hits)
-    • 0.45 cosine threshold for WildChat AI prompt matching
-    • Graceful fallback: scikit-learn word+char TF-IDF → NumPy OOV-normalized cosine similarity
-        │
-        ▼
-[4] Composite Estimator & Calibrated Confidence (src/demand_estimator.py)
-    • Automatic per-question weight re-normalization across active/matched signals
-    • 3-pillar confidence model (strictly capped at 85% — indirect proxies ≠ ground truth)
-    • Plain-English evidence breakdown + CSV export + evaluation run logging
-```
+When a user enters a list of questions, each one moves through four straightforward stages:
+
+1. **Question cleanup & intent detection (`src/nlp_processor.py`):** Normalizes text and currency formats (for example, `₹20,000` → `20000`, `Rs. 15k` → `15000`), classifies general intent (`comparison`, `price_budget`, `problem_solution`, `recommendation`, or `informational`), and extracts both a clean search phrase and core topic concepts using spaCy (`en_core_web_sm`) with a regex fallback.
+2. **Multi-signal data collection (`src/live_signals.py`, `src/trends_loader.py`, `src/wildchat_streamer.py`):** Gathers up to five independent indirect proxies (detailed below). Live API responses are cached locally for 24 hours so repeated runs are fast and polite.
+3. **Semantic matching (`src/semantic_matcher.py`):** Uses cached 384-dim `all-MiniLM-L6-v2` embeddings with cosine similarity (`0.55` threshold for keyword matching, `0.45` for AI prompts). If PyTorch/embeddings are unavailable — such as on lightweight cloud tiers — it falls back automatically to `scikit-learn` word + character TF-IDF and then to a built-in NumPy cosine scorer.
+4. **Weighted scoring & confidence (`src/demand_estimator.py`):** Re-normalizes weights per question over only the signals that actually apply, computes the 0–100 demand index and confidence score, and writes plain-English explanations for each row.
+
+### Why These Five Indirect Signals?
+
+| Signal | Default Weight | How It Is Collected | What It Captures & Key Safeguard |
+|---|---:|---|---|
+| **Google Autocomplete (India)** | 28% | Live HTTP GET (`suggestqueries.google.com`, `gl=in`, `client=chrome`) | Real-time Indian query completions (up to 15), **mean** `google:suggestrelevance`, and exact-phrase precision. Capped at `95` to avoid saturating broad queries at `100`. |
+| **Google Trends (India)** | 28% | Dynamic CSV parser (`data/raw/google_trends.csv`, 92 daily rows: Sep 29 – Dec 29, 2026) | Combines mean interest (`50%`), recent 25% momentum (`30%`), and non-zero active day share (`20%`). Automatically strips metadata rows, `: (India)` suffixes, and `<1` values. |
+| **Wikimedia Pageviews** | 14% | Live MediaWiki Search API + Analytics REST API (last 3 completed months) | Real human Wikipedia readership (`log10`-scaled to `0–95`). Applies a `0.80×` specificity discount when a question adds a narrow budget constraint that a broad article does not directly represent. |
+| **WildChat-1M (India)** | 15% | Hugging Face **streaming** (`allenai/WildChat-1M`, never downloads the 3.36 GB archive) | Real AI user prompts filtered to `country == "India"` (`user` turns only). Initial 10,000-conversation scan took ~29s and yielded **295** Indian conversations (**856** user prompts; expandable to `50,000`). |
+| **Ahrefs Ordinal Band** | 15% | Optional local CSV enrichment (not auto-scraped) | Preserves original threshold bands (`>10000`, `>1000`, `>100`, `<100`) verbatim using an explicit `log10` ordinal tier (`0–6`). Related keywords are never blindly summed. |
+
+**Note on Ahrefs:** Ahrefs' free keyword tool sits behind anti-bot verification and its API is paid, so the system intentionally does *not* scrape it. Keeping live Google Suggest and Wikimedia as the primary zero-upload signals solved the problem cleanly without fragile workarounds, while still supporting optional local Ahrefs CSVs if someone supplies them.
 
 ---
 
-## 3. Data Sources & Collection Methods
+## 3. Scoring Logic and Why Confidence Is Never 100%
 
-| Signal | Collection Method | Key Metrics Extracted | Important Design Safeguard |
-|---|---|---|---|
-| **Google Suggest (India)** | Live HTTP GET (`suggestqueries.google.com/complete/search?client=chrome&gl=in&hl=en`) | Suggestion count (up to 15), **mean** `google:suggestrelevance`, exact-phrase precision | Uses **mean** relevance (not `top_rel`) and caps at `95` to prevent artificial `100.0` saturation. Cached 24h locally. |
-| **Wikimedia Pageviews** | Live official MediaWiki Search API + Analytics REST API (last 3 completed months) | Canonical Wikipedia article(s) + average monthly human pageviews | `log10`-scaled to `0–95` (`1k→47.5`, `10k→63.3`, `100k→79.2`, `1M→95`). Applies `0.80×` specificity discount for budget-constrained queries. |
-| **Google Trends (India)** | Dynamic CSV parser (`data/raw/google_trends.csv`, `2026-09-29` to `2026-12-29`, 92 daily rows) | Mean (`50%`), recent-25% momentum (`30%`), active non-zero day % (`20%`) | Automatically strips metadata rows (`Category: All categories`), `: (India)` suffixes, and handles `<1` strings with configurable proxy (`0.5`). |
-| **WildChat-1M (India)** | Hugging Face Datasets **streaming** (`allenai/WildChat-1M`, never downloads 3.36 GB archive) | Semantic match count & rate per 1,000 Indian prompts + mean similarity | Streamed `10,000` conversations in ~29s → `295` Indian conversations → `856` **user-only** prompts. Configurable up to `50,000` in UI/CLI. |
-| **Ahrefs Keyword Generator** | Optional local CSV enrichment (`data/raw/ahrefs_*.csv`) | Raw threshold preserved verbatim + log10 ordinal tier (`0–6`) + non-additive breadth | **Not scraped** (protected by Cloudflare/anti-bot verification & paid API). Never treats thresholds as exact counts and **never blindly sums** related keywords. |
+### Relative Demand Index (0–100)
+For any question $q$, let $A_q$ be the signals that are both available and validly matched to $q$. Each weight is re-normalized over $A_q$ so that missing data or unrelated local CSVs do not artificially push down scores for new topics:
 
-### Observed WildChat-1M Stream Summary (10,000 Conversations)
-- **Top countries observed:** China (`2,478`), United States (`1,176`), Russia (`963`), Canada (`356`), Hong Kong (`341`), France (`320`), **India (`296`, #7 overall)**.
-- **Indian user prompts extracted:** `856` from `295` conversations with non-empty user turns (1 matched row had no prompt text).
-- **Languages within India sample:** English (`286`), Latin (`3`), Sotho (`2`), Maori (`2`), Albanian (`1`), Welsh (`1`).
-- **Detected schema fields:** `country`, `conversation_hash`, `language`, `timestamp`, `model`, `conversation` (each turn verified `role == "user"`).
+$$\text{Demand Index}(q) = \sum_{s \in A_q} \tilde{w}_s \cdot \text{Score}_s(q), \quad \tilde{w}_s = \frac{w_s}{\sum_{k \in A_q} w_k}$$
 
-### Ahrefs Explicit Ordinal Scoring Scale (Used Whenever CSVs Are Provided)
-| Ordinal Tier | Normalized Score | Threshold Rule | Band Label |
-|---:|---:|---|---|
-| 0.0 | 0.0 | Missing / `0` / unknown | No Data |
-| 0.5 | 8.3 | `< 10` (or `<= 10`) | Minimal |
-| 1.0 | 16.7 | `< 100` (or `<= 100`) | Low |
-| 2.0 | 33.3 | `> 100` (100 to `< 1,000`) | Moderate-Low |
-| 3.0 | 50.0 | `> 1,000` (1,000 to `< 10,000`) | Moderate |
-| 4.0 | 66.7 | `> 10,000` (10,000 to `< 100,000`) | High |
-| 5.0 | 83.3 | `> 100,000` (100,000 to `< 1,000,000`) | Very High |
-| 6.0 | 100.0 | `>= 1,000,000` | Massive |
-
----
-
-## 4. Scoring & Calibrated Confidence Model
-
-### Composite Demand Index (0–100)
-For each question $q$, weights are automatically re-normalized over the set $A_q$ of signals that are available and validly matched:
-
-$$\text{Demand Index}(q) = \sum_{s \in A_q} \tilde{w}_s \cdot \text{Score}_s(q), \quad \text{where } \tilde{w}_s = \frac{w_s}{\sum_{k \in A_q} w_k}$$
-
-### Why Confidence Is Strictly Capped at 85%
-An early prototype bug allowed confidence to climb artificially high (creating the illusion of ~100% certainty) because any non-empty Suggest/Wikipedia response received a hardcoded `0.85` quality score. Because **indirect proxies cannot verify private AI chat logs**, confidence was redesigned into three honest pillars and strictly capped at **85%**:
+### Calibrated Confidence Score (Strictly Capped at 85%)
+Early in testing, a naive confidence formula made scores look artificially certain — near 100% — because any non-empty live API hit earned a hardcoded `0.85` match quality score. In reality, indirect web and chat signals can *never* give 100% certainty about private AI platform logs. I replaced that formula with three honest pillars capped at **85%**:
 
 $$\text{Confidence}(q) = \min\Big(85,\; 0.40 \cdot \text{Coverage} + 0.35 \cdot \text{Match Quality} + 0.25 \cdot \text{Signal Agreement}\Big)$$
 
-- **Coverage (40%):** Fraction of the 5 signals returning substantive evidence (`0` WildChat matches counts as `0.25` informative absence, not `1.0`).
-- **Match Quality (35%):** Directness of each proxy (exact-phrase Trends > broad Wikipedia topic > unmatched/absent).
-- **Inter-Signal Agreement (25%):** `1 - std(active_scores) / 50`. Contradicting signals (e.g., Trends ≈ `0` while Autocomplete = `68`) automatically **lower** confidence.
+- **Coverage (40%):** Share of the five signals returning meaningful evidence (`0` matches in an 856-prompt sample counts as partial informative absence, not full evidence).
+- **Match Quality (35%):** How directly each proxy measures the exact phrasing (exact Trends matches score higher than broad Wikipedia articles or coarse ordinal bands).
+- **Inter-Signal Agreement (25%):** Based on the spread of active signal scores (`1 − std / 50`). When signals disagree — for instance, high autocomplete interest alongside near-zero daily Google Trends — confidence drops automatically.
 
 ---
 
-## 5. Verified Results
+## 4. Results on the Initial Sample Questions
 
-### A. Wakefit Test Questions (Zero-Upload Live Run)
-*Active engines: `spaCy:en_core_web_sm` + `all-MiniLM-L6-v2` (384-dim).*
+*Run configuration: live Google Suggest IN + live Wikimedia Pageviews + 92-day Google Trends India CSV + WildChat-1M India (856 user prompts), using `spaCy:en_core_web_sm` and `all-MiniLM-L6-v2` with zero manual uploads.*
 
-| Rank | Question | Intent | Demand Index | Share | Confidence | Suggest IN | Wiki/mo | Trends | WildChat |
+| Rank | Question | Intent | Demand Index | Share | Confidence | Suggest IN | Wiki / mo | Trends | WildChat |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **1** | Which is the best mattress in India? | `recommendation` | **37.67** | **28.80%** | **61.2%** (Medium) | 63.72 | 3,737 (`56.57`) | 22.35 | 0.0 |
-| **2** | Which mattress is good for back pain? | `problem_solution` | **37.52** | **28.68%** | **59.3%** (Medium) | 68.70 | 3,396 (`55.91`) | 17.24 | 0.0 |
-| **3** | Is Wakefit better than Sleepwell? | `comparison` | **29.68** | **22.69%** | **56.2%** (Medium) | 68.00 | 783 (`43.59`) | 0.31 | 0.0 |
-| **4** | Which mattress should I buy under ₹20,000? | `price_budget` | **25.94** | **19.83%** | **57.1%** (Medium) | 56.12 | 3,737 (`45.25`*) | 0.00 | 0.0 |
+| **1** | Which is the best mattress in India? | `recommendation` | **37.67** | **28.8%** | 61.2% (Med) | 63.7 | 3,737 (`56.6`) | 22.35 | 0.0 |
+| **2** | Which mattress is good for back pain? | `problem_solution` | **37.52** | **28.7%** | 59.3% (Med) | 68.7 | 3,396 (`55.9`) | 17.24 | 0.0 |
+| **3** | Is Wakefit better than Sleepwell? | `comparison` | **29.68** | **22.7%** | 56.2% (Med) | 68.0 | 783 (`43.6`) | 0.31 | 0.0 |
+| **4** | Which mattress should I buy under ₹20,000? | `price_budget` | **25.94** | **19.8%** | 57.1% (Med) | 56.1 | 3,737 (`45.3*`) | 0.00 | 0.0 |
 
-*\*Includes `0.80×` specificity discount on the broad `Mattress` article for the `under ₹20,000` budget constraint.*
+*\*Includes the `0.80×` specificity discount because the broad `Mattress` Wikipedia article does not directly represent the `under ₹20,000` budget filter.*
 
-**Confidence Audit Breakdown:**
-- *Best mattress in India:* Coverage `59%` · Match quality `62%` · Signal agreement `64%`
-- *Mattress for back pain:* Coverage `59%` · Match quality `62%` · Signal agreement `56%`
-- *Wakefit vs Sleepwell:* Coverage `59%` · Match quality `62%` · Signal agreement **`44%`** *(correctly flags divergence between high autocomplete interest and near-zero daily Google Trends activity)*
-- *Mattress under ₹20,000:* Coverage `59%` · Match quality `59%` · Signal agreement `51%`
+**What the numbers tell us:**
+- **Top two are practically tied:** Broad buying intent (*best mattress in India*, `28.8%`) and problem-led intent (*mattress for back pain*, `28.7%`) sit right next to each other, backed by both Google Trends (`22.35` with `33.7%` active days vs. `17.24` with `25.0%` active days) and strong Indian autocomplete interest.
+- **Brand comparison sits lower with lower agreement:** *Is Wakefit better than Sleepwell?* ranks third (`22.7%` share) and records the lowest inter-signal agreement (`44%`, vs. `64%` for rank 1) because autocomplete interest is high (`68.0`) while daily Google Trends interest is almost flat (`0.31`, active on just `1.1%` of days).
+- **Budget-specific query ranks fourth:** *Under ₹20,000* had zero daily Google Trends spikes and the lowest autocomplete score (`56.1`), reflecting more fragmented, lower-volume long-tail phrasing.
+- **What WildChat-1M revealed:** Out of 10,000 streamed conversations, India was the **7th largest country** (`296` rows, `295` with non-empty user turns, `856` prompts, `286` English). None of those prompts exceeded `0.45` similarity to the four sample questions (closest: `0.192–0.321`), which honestly reflects that early WildChat data leans heavily toward general and technical queries rather than retail shopping.
 
-### B. Unseen Cross-Domain Generalization Test
-*Zero Trends CSV matches (`trends_matched_keyword = None` on all 4 — zero false positives).*
+---
 
-| Rank | Question | Intent | Demand Index | Confidence | Suggest IN | Wiki Views/mo |
+## 5. Checking Generalization on Unseen Domains
+
+To make sure nothing depended on the original topic, I ran four unrelated questions through the exact same app with zero configuration changes. **None of them matched the local Google Trends CSV** (`trends_matched_keyword = None` on all four — zero false positives), so the estimator smoothly re-weighted to live signals + WildChat:
+
+| Rank | Unseen Question | Intent | Demand Index | Confidence | Suggest IN | Wiki / mo |
 |---:|---|---|---:|---:|---:|---:|
-| **1** | Is iPhone 16 better than Samsung S25? | `comparison` | **54.72** | 54.4% | 73.62 | 59,224 |
-| **2** | Which running shoes are good under ₹5,000? | `price_budget` | **40.86** | 52.9% | 57.85 | 10,023 |
-| **3** | Which is the best laptop for coding in India? | `recommendation` | **33.59** | 47.9% | 35.22 | 15,488 |
-| **4** | How do I start a SIP mutual fund in India? | `informational` | **20.05** | 50.6% | 20.45 | 373 |
+| **1** | Is iPhone 16 better than Samsung S25? | `comparison` | **54.72** | 54.4% | 73.6 | 59,224 |
+| **2** | Which running shoes are good under ₹5,000? | `price_budget` | **40.86** | 52.9% | 57.9 | 10,023 |
+| **3** | Which is the best laptop for coding in India? | `recommendation` | **33.59** | 47.9% | 35.2 | 15,488 |
+| **4** | How do I start a SIP mutual fund in India? | `informational` | **20.05** | 50.6% | 20.5 | 373 |
 
-### C. Google Trends Time-Series Summary (`2026-09-29` to `2026-12-29`, 92 Days, India)
-| Keyword | Mean Interest | Recent Window Mean | Active Non-Zero Days | Raw Composite Score |
-|---|---:|---:|---:|---:|
-| `best mattress in India` | 17.27 | 23.26 | 33.70% | **22.35** |
-| `mattress for back pain` | 10.89 | 22.65 | 25.00% | **17.24** |
-| `Wakefit vs Sleepwell` | 0.05 | 0.22 | 1.09% | **0.31** |
-| `mattress under 20000` | 0.00 | 0.00 | 0.00% | **0.00** |
+The relative ordering matches real-world Indian consumer interest intuitively, and every question gets a slightly lower confidence score than the matched sample set because fewer independent signals applied.
 
 ---
 
-## 6. Key Engineering Issues Caught & Resolved
+## 6. Issues Caught and Fixed While Building
 
-| Issue Discovered During Testing | Root Cause | Fix Implemented |
-|---|---|---|
-| **Fallback false matches on unrelated questions** (`"quantum entanglement"` matched coffee maker at `0.22`) | Stopwords (`"what is"`) + space-spanning char trigrams inflated similarity | Stripped stopwords & built char trigrams strictly inside content words |
-| **Tiny-corpus IDF inversion** (`"best laptop in India"` matched `"best mattress in India"` at `0.866`) | IDF crushed shared topic nouns (`mattress` in 3/4 rows) and amplified modifiers (`best`, `india`); OOV nouns dropped from L2 norm | Disabled aggressive IDF for corpora `< 20` docs, down-weighted generic modifiers, and **included OOV tokens in the query L2 norm** → similarity dropped `0.866 → 0.045` |
-| **Cross-domain MiniLM false hit** (`laptop` matched `mattress` at `0.487`) | Default `0.40` embedding keyword threshold was too permissive | Raised keyword similarity threshold to **`0.55`** → zero false positives across all 4 cross-domain tests |
-| **Google Suggest `100.0` score saturation** | `top_relevance` + `count/10` pushed both `back pain` and `Wakefit vs Sleepwell` to `100.0`, inverting expected ranking | Switched to **mean** relevance + `count/15` + exact-phrase precision, capped at `95` → restored expected ranking (`best mattress` > `back pain` > `Wakefit vs Sleepwell` > `under ₹20k`) |
-| **Overconfident scoring** | Hardcoded `0.85` match quality on any non-empty live API result | Built 3-pillar confidence model (**Coverage + Match Quality + Inter-Signal Agreement**) strictly capped at **`85%`** |
-| **Slow offline model reload** | `SentenceTransformer` retried Hugging Face Hub HEAD requests when offline | Added `local_files_only=True` cached load priority + `O(N)` in-memory embedding cache |
+Building and testing the prototype surfaced several real modeling bugs that were easy to miss at first glance:
 
----
-
-## 7. Reliability, Fallbacks & Test Verification
-
-Five independent fallback layers ensure zero crashes in any environment:
-1. **Live APIs:** 24h local JSON cache + 8s timeout + graceful `available=False` degradation on failure + `404 → 0 views`.
-2. **Weights & Missing Data:** Per-question weight re-normalization whenever any source is missing or unmatched.
-3. **NLP Backend:** `spaCy:en_core_web_sm` → `spaCy:blank_en+regex` → pure Python `regex_fallback`.
-4. **Similarity Engine:** `all-MiniLM-L6-v2` (cached offline) → `sklearn:tfidf_word_char` → pure-NumPy OOV-normalized cosine similarity.
-5. **WildChat Stream:** Dynamic field detection, malformed-row skipping, partial save on mid-stream interruption, and explicit empty-result warnings.
-
-**Automated Verification:**
-- Unit & integration suite (`tests/test_pipeline.py`): **`8/8 passed`**
-- Streamlit `AppTest` headless verification across all 3 tabs: **`0` exceptions, `0` deprecation warnings**
+1. **False matches in the fallback TF-IDF scorer:** In a tiny 4-row keyword corpus, standard IDF crushed the shared topic word and let generic modifiers (`best`, `india`) dominate — matching *"best laptop for coding in India"* to *"best mattress in India"* at `0.866`. Fix: damped IDF on small corpora (`< 20` docs), down-weighted generic modifiers, restricted char trigrams to content words, and kept out-of-vocabulary words in the query L2 norm. Similarity dropped from **`0.866` to `0.045`**.
+2. **Cross-domain leakage in MiniLM embeddings:** At a `0.40` threshold, `all-MiniLM-L6-v2` still matched `laptop` to `mattress` (`0.487`) because both are Indian shopping recommendations. Fix: raised the default keyword similarity threshold to **`0.55`**, eliminating all false positives across the four unseen test questions.
+3. **Google Suggest saturation at `100.0`:** Using the single highest `suggestrelevance` score plus `count / 10` pushed two different questions to `100.0` and distorted the ranking. Fix: switched to **mean** relevance across all returned completions, scaled breadth against `15`, included exact-phrase precision, and capped at `95`.
+4. **Overconfident certainty scores:** Replaced the naive hardcoded `0.85` quality assumption with the 3-pillar confidence model (Coverage, Match Quality, Inter-Signal Agreement) capped at `85%`.
+5. **Slow offline startup:** Added `local_files_only=True` priority loading plus an in-memory embedding cache so re-scoring runs instantly without repeated Hugging Face Hub checks.
 
 ---
 
-## 8. Limitations, Next Steps & Deployment
+## 7. Reliability, Honest Limitations, and Next Steps
 
-### Honest Limitations
-- **Proxy ≠ exact count:** Converting the `0–100` index into absolute monthly AI prompt counts requires calibration against ground-truth prompt/referral logs.
-- **WildChat sampling bias:** Early WildChat-1M records skew toward general/technical English queries (`0` mattress hits in 856 Indian prompts). Scaling toward `50,000` conversations (or adding Reddit/Quora India QA corpora) improves niche consumer-product coverage.
-- **Google Trends daily sparsity:** Low-volume keywords collapse to `0` at daily granularity and curves are re-scaled inside the queried cohort.
-- **Stale cache gap:** Expired (`>24h`) live API cache entries are skipped when offline rather than served as stale fallback.
-- **Ahrefs access:** Automated scraping is intentionally avoided due to Cloudflare/anti-bot gating.
+**Built-in fallbacks (5 layers):** (1) 24-hour API cache + 8s timeout + graceful `available=False` handling; (2) per-question weight re-normalization; (3) `spaCy → blank+regex → pure regex` NLP fallback; (4) cached `MiniLM → scikit-learn TF-IDF → NumPy cosine` fallback; and (5) fault-tolerant WildChat streaming that skips malformed rows and saves partial progress. All **`8/8` automated tests** pass, and a headless Streamlit `AppTest` check confirmed all three tabs render with zero exceptions and zero warnings.
 
-### Recommended Future Enhancements
-1. Calibrate the 0–100 index against known benchmark prompt counts via isotonic/log-linear regression once proprietary telemetry is available.
-2. Add Indian community QA proxies (e.g., Reddit India / StackExchange / public product review feeds) to strengthen long-tail consumer intent coverage.
-3. Add stale-cache fallback and asynchronous parallel fetching (`ThreadPoolExecutor`) for batches of 50+ questions.
+**Key limitations to keep in mind:**
+- This is a **relative demand estimator (0–100)**, not an exact prompt counter. Converting the index to true monthly prompt volumes requires calibration against proprietary AI chat or referral logs.
+- Early WildChat-1M streams skew toward coding and general chat. Expanding the stream toward `50,000` conversations (or adding Indian community Q&A sources such as Reddit India) would noticeably improve consumer-product coverage.
+- Google Trends daily exports suppress very low-volume queries to `0` and rescale curves within each queried batch.
+- If a live API cache entry expires after 24 hours while offline, it is skipped rather than served as stale data (a small enhancement worth adding next).
 
-### Quick Run & Deployment
-```powershell
-# Local run
-cd e:\zolilo\ai_demand_estimator
-streamlit run app.py
+**What I would do next:** Add stale-cache fallback and parallel HTTP fetching for large question batches (50+ rows), broaden AI-prompt data beyond WildChat-1M, and fit a monotonic calibration curve once any real benchmark prompt counts become available.
 
-# Run automated tests
-python -m unittest discover -s tests -v
-
-# Expand WildChat-1M India sample
-python scripts/fetch_wildchat_india.py --max-scan 50000
-```
-- **Best Free Cloud Deploy:** **Hugging Face Spaces (Streamlit SDK, 16 GB RAM free tier)** — runs `torch`, `all-MiniLM-L6-v2`, and `spaCy` cleanly without memory issues.
-- **Alternative:** **Streamlit Community Cloud** (push repo to GitHub → `share.streamlit.io` → pick `app.py`). If the 1 GB free RAM limit is tight, omit `sentence-transformers`/`spacy` and rely on the built-in `scikit-learn` TF-IDF + regex fallbacks.
+**Running the app:** Run `streamlit run app.py` locally (`http://localhost:8501`), or deploy directly from GitHub on **Streamlit Community Cloud** (cloud-safe `requirements.txt` uses TF-IDF + regex automatically within the 1 GB RAM free tier) or **Hugging Face Spaces** (16 GB RAM free tier for full `all-MiniLM-L6-v2` + `spaCy`).
