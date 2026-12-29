@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -188,11 +189,20 @@ class DemandEstimator:
         notes: list[str] = []
 
         if enable_live_signals:
-            for pq in processed:
-                gs = self.live_collector.fetch_google_suggest(pq.primary_query_candidate)
-                ws = self.live_collector.fetch_wikimedia_topic_demand(pq)
-                suggest_signals.append(gs)
-                wiki_signals.append(ws)
+            max_workers = min(6, max(1, len(processed)))
+
+            def _fetch_pair(pq: ProcessedQuestion) -> tuple[GoogleSuggestSignal, WikimediaTopicSignal]:
+                gs = self.live_collector.fetch_google_suggest(
+                    pq.primary_query_candidate, persist_cache=False
+                )
+                ws = self.live_collector.fetch_wikimedia_topic_demand(pq, persist_cache=False)
+                return gs, ws
+
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                fetched = list(pool.map(_fetch_pair, processed))
+            self.live_collector._save_cache()
+            suggest_signals = [pair[0] for pair in fetched]
+            wiki_signals = [pair[1] for pair in fetched]
             has_suggest = any(s.available for s in suggest_signals)
             has_wiki = any(w.available for w in wiki_signals)
             if not has_suggest:

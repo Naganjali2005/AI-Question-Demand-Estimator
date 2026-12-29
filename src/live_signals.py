@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -168,9 +169,17 @@ class LiveSignalCollector:
         self.timeout = timeout
         self.country = country
         self.language = language
-        self.session = requests.Session()
-        self.session.headers.update({"User-Agent": LIVE_HTTP_USER_AGENT})
+        self._lock = threading.Lock()
+        self._thread_local = threading.local()
         self._cache: dict[str, Any] = self._load_cache()
+
+    def _get_session(self) -> requests.Session:
+        session = getattr(self._thread_local, "session", None)
+        if session is None:
+            session = requests.Session()
+            session.headers.update({"User-Agent": LIVE_HTTP_USER_AGENT})
+            self._thread_local.session = session
+        return session
 
     def _load_cache(self) -> dict[str, Any]:
         data = safe_read_json(self.cache_path, default={})
@@ -181,28 +190,31 @@ class LiveSignalCollector:
         return data
 
     def _save_cache(self) -> None:
-        try:
-            safe_write_json(self._cache, self.cache_path)
-        except Exception:
-            pass
+        with self._lock:
+            try:
+                safe_write_json(self._cache, self.cache_path)
+            except Exception:
+                pass
 
-    def _cache_get(self, bucket: str, key: str) -> dict[str, Any] | None:
-        entry = self._cache.get(bucket, {}).get(key)
-        if not isinstance(entry, dict):
-            return None
-        ts = entry.get("cached_at", 0.0)
-        if (time.time() - float(ts)) > self.ttl_seconds:
-            return None
-        return entry.get("payload")
+    def _cache_get(self, bucket: str, key: str, allow_stale: bool = False) -> dict[str, Any] | None:
+        with self._lock:
+            entry = self._cache.get(bucket, {}).get(key)
+            if not isinstance(entry, dict):
+                return None
+            ts = entry.get("cached_at", 0.0)
+            if not allow_stale and (time.time() - float(ts)) > self.ttl_seconds:
+                return None
+            return entry.get("payload")
 
     def _cache_set(self, bucket: str, key: str, payload: dict[str, Any]) -> None:
-        self._cache.setdefault(bucket, {})[key] = {
-            "cached_at": time.time(),
-            "payload": payload,
-        }
+        with self._lock:
+            self._cache.setdefault(bucket, {})[key] = {
+                "cached_at": time.time(),
+                "payload": payload,
+            }
 
-    def fetch_google_suggest(self, query: str) -> GoogleSuggestSignal:
-        """Query Google Autocomplete Suggest (India) for a candidate search phrase."""
+    def fetch_google_suggest(self, query: str, persist_cache: bool = True) -> GoogleSuggestSignal:
+        """Query Google Autocomplete Suggest (India) with stale-cache fallback."""
         q = clean_whitespace(query)
         if not q:
             return GoogleSuggestSignal(query="", available=False, error="Empty query")
@@ -214,7 +226,7 @@ class LiveSignalCollector:
 
         url = "https://suggestqueries.google.com/complete/search"
         try:
-            resp = self.session.get(
+            resp = self._get_session().get(
                 url,
                 params={
                     "client": "chrome",
@@ -270,9 +282,15 @@ class LiveSignalCollector:
                 question_suggestions=q_suggestions,
             )
             self._cache_set("suggest", cache_key, sig.to_dict())
-            self._save_cache()
+            if persist_cache:
+                self._save_cache()
             return sig
         except Exception as exc:
+            stale = self._cache_get("suggest", cache_key, allow_stale=True)
+            if stale is not None:
+                stale_sig = GoogleSuggestSignal(**stale)
+                stale_sig.error = f"Using stale cache ({type(exc).__name__})"
+                return stale_sig
             return GoogleSuggestSignal(
                 query=q,
                 available=False,
@@ -285,55 +303,63 @@ class LiveSignalCollector:
         if cached is not None:
             return cached if cached.get("title") else None
 
-        # 1. Resolve canonical Wikipedia title
-        search_resp = self.session.get(
-            "https://en.wikipedia.org/w/api.php",
-            params={
-                "action": "query",
-                "list": "search",
-                "srsearch": concept,
-                "srlimit": 1,
-                "format": "json",
-            },
-            timeout=self.timeout,
-        )
-        search_resp.raise_for_status()
-        hits = search_resp.json().get("query", {}).get("search", [])
-        if not hits:
-            self._cache_set("wikimedia", cache_key, {"title": None})
-            return None
+        try:
+            # 1. Resolve canonical Wikipedia title
+            search_resp = self._get_session().get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": concept,
+                    "srlimit": 1,
+                    "format": "json",
+                },
+                timeout=self.timeout,
+            )
+            search_resp.raise_for_status()
+            hits = search_resp.json().get("query", {}).get("search", [])
+            if not hits:
+                self._cache_set("wikimedia", cache_key, {"title": None})
+                return None
 
-        title = str(hits[0]["title"])
-        encoded_title = quote(title.replace(" ", "_"), safe="")
-        start_str, end_str = _last_n_complete_months(WIKIMEDIA_MONTHS_WINDOW)
+            title = str(hits[0]["title"])
+            encoded_title = quote(title.replace(" ", "_"), safe="")
+            start_str, end_str = _last_n_complete_months(WIKIMEDIA_MONTHS_WINDOW)
 
-        # 2. Fetch real monthly human pageviews
-        pv_url = (
-            "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
-            f"en.wikipedia/all-access/user/{encoded_title}/monthly/{start_str}/{end_str}"
-        )
-        pv_resp = self.session.get(pv_url, timeout=self.timeout)
-        if pv_resp.status_code == 404:
-            payload = {"concept": concept, "title": title, "avg_monthly_views": 0.0, "months": []}
+            # 2. Fetch real monthly human pageviews
+            pv_url = (
+                "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+                f"en.wikipedia/all-access/user/{encoded_title}/monthly/{start_str}/{end_str}"
+            )
+            pv_resp = self._get_session().get(pv_url, timeout=self.timeout)
+            if pv_resp.status_code == 404:
+                payload = {"concept": concept, "title": title, "avg_monthly_views": 0.0, "months": []}
+                self._cache_set("wikimedia", cache_key, payload)
+                return payload
+            pv_resp.raise_for_status()
+            items = pv_resp.json().get("items", [])
+            monthly = [
+                {"month": str(it.get("timestamp", ""))[:6], "views": int(it.get("views", 0))}
+                for it in items
+            ]
+            avg_views = float(np.mean([m["views"] for m in monthly])) if monthly else 0.0
+            payload = {
+                "concept": concept,
+                "title": title,
+                "avg_monthly_views": round(avg_views, 1),
+                "months": monthly,
+            }
             self._cache_set("wikimedia", cache_key, payload)
             return payload
-        pv_resp.raise_for_status()
-        items = pv_resp.json().get("items", [])
-        monthly = [
-            {"month": str(it.get("timestamp", ""))[:6], "views": int(it.get("views", 0))}
-            for it in items
-        ]
-        avg_views = float(np.mean([m["views"] for m in monthly])) if monthly else 0.0
-        payload = {
-            "concept": concept,
-            "title": title,
-            "avg_monthly_views": round(avg_views, 1),
-            "months": monthly,
-        }
-        self._cache_set("wikimedia", cache_key, payload)
-        return payload
+        except Exception:
+            stale = self._cache_get("wikimedia", cache_key, allow_stale=True)
+            if stale is not None:
+                return stale if stale.get("title") else None
+            raise
 
-    def fetch_wikimedia_topic_demand(self, pq: ProcessedQuestion) -> WikimediaTopicSignal:
+    def fetch_wikimedia_topic_demand(
+        self, pq: ProcessedQuestion, persist_cache: bool = True
+    ) -> WikimediaTopicSignal:
         """Fetch real monthly Wikipedia pageviews for the question's core NLP concepts."""
         concepts = _extract_topic_concepts(pq, max_concepts=2)
         if not concepts:
@@ -349,7 +375,8 @@ class LiveSignalCollector:
             except Exception as exc:
                 errors.append(f"{concept}: {type(exc).__name__}")
 
-        self._save_cache()
+        if persist_cache:
+            self._save_cache()
 
         if not articles:
             return WikimediaTopicSignal(

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Estimating Relative Monthly Demand for AI Questions in India</title>
+<style>
+  @page {
+    size: A4;
+    margin: 8.5mm 10mm 9.5mm 10mm;
+    @bottom-left {
+      content: "AI Question Demand Estimation System  ·  Technical Report";
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 7pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 7pt;
+      color: #64748b;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", -apple-system, Arial, sans-serif;
+    color: #1e293b;
+    font-size: 7.4pt;
+    line-height: 1.28;
+    margin: 0;
+    padding: 0;
+  }
+
+  .header {
+    border-bottom: 2px solid #0f766e;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+  .title {
+    font-size: 14.2pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 1px 0;
+    letter-spacing: -0.2px;
+  }
+  .subtitle {
+    font-size: 7.4pt;
+    color: #475569;
+    margin: 0 0 2px 0;
+  }
+  .meta-links {
+    font-size: 7.1pt;
+    color: #0f766e;
+    margin: 0;
+  }
+  .meta-links a {
+    color: #0f766e;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  h2 {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #0f766e;
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 1.5px;
+    margin: 5px 0 2.5px 0;
+    text-transform: none;
+  }
+
+  p {
+    margin: 0 0 3px 0;
+    text-align: left;
+  }
+
+  .callout {
+    background: #f0fdfa;
+    border-left: 3px solid #0f766e;
+    padding: 3.5px 7px;
+    margin: 3px 0 4px 0;
+    font-size: 7.15pt;
+    color: #134e4a;
+  }
+
+  .kpi-row {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 5px 0;
+  }
+  .kpi {
+    flex: 1;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 3.5px 6px;
+    text-align: center;
+  }
+  .kpi .val {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    display: block;
+  }
+  .kpi .lbl {
+    font-size: 6.3pt;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2px 0 3.5px 0;
+    font-size: 6.85pt;
+  }
+  th {
+    background: #0f766e;
+    color: #ffffff;
+    font-weight: 600;
+    text-align: left;
+    padding: 2.8px 4.5px;
+    border-bottom: 1px solid #0f766e;
+  }
+  td {
+    padding: 2.0px 4.5px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .num { text-align: right; white-space: nowrap; }
+  .ctr { text-align: center; }
+
+  .diagram-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 4px 6px;
+    margin: 3px 0 4px 0;
+  }
+
+  .two-col {
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .col { flex: 1; }
+
+  .bar-wrap {
+    margin: 1px 0;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    margin: 2px 0;
+    font-size: 6.9pt;
+  }
+  .bar-label {
+    width: 195px;
+    padding-right: 6px;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar-track {
+    flex: 1;
+    height: 9px;
+    background: #e2e8f0;
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+  }
+  .bar-val {
+    width: 68px;
+    text-align: right;
+    font-weight: 600;
+    color: #0f172a;
+    padding-left: 6px;
+    white-space: nowrap;
+  }
+
+  .small-note {
+    font-size: 6.6pt;
+    color: #475569;
+    font-style: italic;
+    margin: 1.5px 0 3px 0;
+  }
+
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  ul {
+    margin: 1.5px 0 3px 13px;
+    padding: 0;
+  }
+  li {
+    margin: 1.5px 0;
+    font-size: 7.1pt;
+    line-height: 1.24;
+  }
+
+  .pill {
+    display: inline-block;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    padding: 0.5px 3.5px;
+    font-size: 6.5pt;
+    color: #334155;
+    margin-right: 2px;
+  }
+  .formula {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 3px 7px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 7pt;
+    color: #0f172a;
+    margin: 2px 0 3px 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 ==================== -->
+<div class="header">
+  <div class="title">Estimating Relative Monthly Demand for AI Questions in India</div>
+  <div class="subtitle">Approach, System Architecture, Verified Results &amp; Engineering Notes &nbsp;|&nbsp; Domain-Agnostic Live Prototype</div>
+  <div class="meta-links">
+    <strong>Live App:</strong> <a href="https://ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app/">ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app</a>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <strong>Source Code:</strong> <a href="https://github.com/Naganjali2005/AI-Question-Demand-Estimator">github.com/Naganjali2005/AI-Question-Demand-Estimator</a>
+  </div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi"><span class="val">5</span><span class="lbl">Indirect Signals</span></div>
+  <div class="kpi"><span class="val">0</span><span class="lbl">Hardcoded Rules</span></div>
+  <div class="kpi"><span class="val">856</span><span class="lbl">India AI Prompts</span></div>
+  <div class="kpi"><span class="val">85% Cap</span><span class="lbl">Honest Confidence</span></div>
+  <div class="kpi"><span class="val">8 / 8</span><span class="lbl">Tests Passing</span></div>
+</div>
+
+<h2>1. The Problem and How I Approached It</h2>
+<p>
+  AI platforms such as ChatGPT, Gemini, and Perplexity do not publish how many times users ask a specific question each month.
+  Because there is no public ground truth for individual prompt volumes, pretending to output exact monthly counts would only produce misleading numbers.
+</p>
+<p>
+  Instead, I framed the solution around what public data can genuinely support: a <strong>Relative Monthly Demand Index (0–100)</strong>,
+  each question's <strong>share within the evaluated group (%)</strong>, a readable <strong>demand tier</strong>, and a
+  <strong>calibrated confidence score</strong> that reflects both evidence coverage and agreement between sources.
+  Every part of the system is domain-agnostic — there are no fixed brands, product names, keywords, or answers in the code.
+  A user can open the live app, enter questions on any topic, and get ranked, explainable results with zero manual file uploads.
+</p>
+
+<h2>2. End-to-End Architecture</h2>
+<div class="diagram-box">
+  <svg width="100%" height="62" viewBox="0 0 740 82" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+      </marker>
+    </defs>
+    <!-- Boxes -->
+    <rect x="4" y="10" width="122" height="62" rx="6" fill="#0f172a"/>
+    <text x="65" y="33" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="bold">Input Questions</text>
+    <text x="65" y="48" text-anchor="middle" fill="#cbd5e1" font-size="7.5">Any domain, free text</text>
+    <text x="65" y="60" text-anchor="middle" fill="#99f6e4" font-size="7">Zero uploads needed</text>
+
+    <line x1="126" y1="41" x2="148" y2="41" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+
+    <rect x="150" y="10" width="132" height="62" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+    <text x="216" y="30" text-anchor="middle" fill="#0f766e" font-size="9" font-weight="bold">NLP &amp; Intent</text>
+    <text x="216" y="44" text-anchor="middle" fill="#334155" font-size="7.2">spaCy / regex cleanup</text>
+    <text x="216" y="55" text-anchor="middle" fill="#334155" font-size="7.2">₹20,000 → 20000</text>
+    <text x="216" y="65" text-anchor="middle" fill="#64748b" font-size="6.8">Query &amp; concept extraction</text>
+
+    <line x1="282" y1="41" x2="304" y2="41" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+
+    <rect x="306" y="10" width="142" height="62" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+    <text x="377" y="29" text-anchor="middle" fill="#0f766e" font-size="9" font-weight="bold">5 Parallel Signals</text>
+    <text x="377" y="42" text-anchor="middle" fill="#334155" font-size="7">Suggest IN · Wikimedia</text>
+    <text x="377" y="53" text-anchor="middle" fill="#334155" font-size="7">Trends · WildChat-1M</text>
+    <text x="377" y="64" text-anchor="middle" fill="#64748b" font-size="6.8">Ahrefs (optional) · 24h cache</text>
+
+    <line x1="448" y1="41" x2="470" y2="41" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+
+    <rect x="472" y="10" width="128" height="62" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+    <text x="536" y="30" text-anchor="middle" fill="#0f766e" font-size="9" font-weight="bold">Semantic Matcher</text>
+    <text x="536" y="44" text-anchor="middle" fill="#334155" font-size="7.1">MiniLM-L6-v2 (local)</text>
+    <text x="536" y="55" text-anchor="middle" fill="#334155" font-size="7.1">TF-IDF / NumPy (cloud)</text>
+    <text x="536" y="65" text-anchor="middle" fill="#64748b" font-size="6.8">Cosine thresholds 0.55 / 0.45</text>
+
+    <line x1="600" y1="41" x2="622" y2="41" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+
+    <rect x="624" y="10" width="112" height="62" rx="6" fill="#0f766e"/>
+    <text x="680" y="31" text-anchor="middle" fill="#fff" font-size="9.2" font-weight="bold">Ranked Output</text>
+    <text x="680" y="45" text-anchor="middle" fill="#ccfbf1" font-size="7.2">0–100 Index &amp; Share</text>
+    <text x="680" y="56" text-anchor="middle" fill="#ccfbf1" font-size="7.2">Confidence (≤85%)</text>
+    <text x="680" y="66" text-anchor="middle" fill="#ccfbf1" font-size="6.8">Evidence + CSV export</text>
+  </svg>
+</div>
+
+<p>
+  <strong>How the app runs:</strong> Live API calls execute concurrently with <code>ThreadPoolExecutor</code> (up to 6 workers)
+  and use thread-local HTTP sessions plus a single batched JSON cache write, keeping multi-question lookups responsive.
+  On local machines, full <code>spaCy</code> (<code>en_core_web_sm</code>) and cached <code>all-MiniLM-L6-v2</code> embeddings run automatically.
+  On Streamlit Community Cloud (1 GB RAM free tier), a lean <code>requirements.txt</code> automatically activates the built-in
+  <code>scikit-learn</code> word+character TF-IDF and regex NLP fallbacks so deployment stays fast and stable.
+</p>
+
+<h2>3. Data Sources &amp; Why Each Was Chosen</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width:18%;">Signal</th>
+      <th style="width:6%;" class="ctr">Wt.</th>
+      <th style="width:31%;">Collection Method</th>
+      <th style="width:45%;">What It Captures &amp; Key Safeguard</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Google Suggest (IN)</strong></td>
+      <td class="ctr">28%</td>
+      <td>Live HTTP GET<br><code>suggestqueries.google.com</code> (<code>gl=in</code>)</td>
+      <td>Real-time Indian autocomplete completions (up to 15), <strong>mean</strong> <code>google:suggestrelevance</code>, and exact-phrase precision. Capped at <code>95</code> to prevent broad queries saturating at <code>100</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Google Trends (IN)</strong></td>
+      <td class="ctr">28%</td>
+      <td>Dynamic CSV parser<br>(92 daily rows, Sep 29 – Dec 29, 2026)</td>
+      <td>Combines mean interest (50%), recent 25% momentum (30%), and non-zero active day % (20%). Strips metadata rows, <code>: (India)</code> suffixes, and parses <code>&lt;1</code> strings dynamically.</td>
+    </tr>
+    <tr>
+      <td><strong>Wikimedia Views</strong></td>
+      <td class="ctr">14%</td>
+      <td>Live MediaWiki Search +<br>Analytics REST API (last 3 complete months)</td>
+      <td>Real human Wikipedia readership, <code>log10</code>-scaled to <code>0–95</code>. Applies a <code>0.80×</code> specificity discount when a question adds narrow budget constraints a broad article cannot represent.</td>
+    </tr>
+    <tr>
+      <td><strong>WildChat-1M (IN)</strong></td>
+      <td class="ctr">15%</td>
+      <td>HF Datasets <strong>streaming</strong><br>(<code>allenai/WildChat-1M</code>, no 3.36 GB download)</td>
+      <td>Real AI user prompts filtered to <code>country == "India"</code> (<code>user</code> turns only). 10,000-row scan (~29s) extracted <strong>295</strong> Indian conversations (<strong>856</strong> prompts); expandable to 50,000 in UI/CLI.</td>
+    </tr>
+    <tr>
+      <td><strong>Ahrefs Ordinal</strong></td>
+      <td class="ctr">15%</td>
+      <td>Optional local CSV enrichment<br>(intentionally <em>not</em> scraped)</td>
+      <td>Preserves raw threshold bands (<code>&gt;10000</code>, <code>&gt;1000</code>, <code>&gt;100</code>, <code>&lt;100</code>) via an explicit <code>log10</code> ordinal tier (0–6). Related keywords are never blindly summed together.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Why live APIs instead of scraping Ahrefs?</strong> Ahrefs' free keyword tool sits behind anti-bot verification and its API is paid.
+  Rather than building a fragile scraper or forcing manual CSV uploads, I added live Google Suggest (India) and Wikimedia Pageviews —
+  giving zero-upload coverage for any topic while keeping optional local Ahrefs CSV support cleanly wired in.
+</div>
+
+<h2>4. Scoring Formula &amp; Calibrated Confidence (Capped at 85%)</h2>
+<div class="formula">
+  Demand Index(q) = &Sigma;<sub>s &isin; A<sub>q</sub></sub> w&#771;<sub>s</sub> &middot; Score<sub>s</sub>(q), &nbsp; where w&#771;<sub>s</sub> = w<sub>s</sub> / &Sigma;<sub>k &isin; A<sub>q</sub></sub> w<sub>k</sub> &nbsp; (re-normalized per question)<br>
+  Confidence(q) &nbsp; = min(85%, &nbsp; 0.40 &times; Coverage &nbsp;+&nbsp; 0.35 &times; Match Quality &nbsp;+&nbsp; 0.25 &times; Signal Agreement)
+</div>
+<p>
+  <strong>Per-question weight re-normalization</strong> guarantees that if a local dataset does not match an unseen topic (for example,
+  checking laptops against a mattress Trends file), its weight automatically shifts to the live signals that actually apply rather
+  than dragging the score down artificially.
+</p>
+<p>
+  <strong>Why confidence can never reach 100%:</strong> Earlier in development, any non-empty live API response received a hardcoded
+  <code>0.85</code> quality score, creating unrealistic near-100% confidence. Indirect web and chat proxies can never observe private
+  AI prompt logs, so confidence is now capped at <strong>85%</strong> and penalized across three checks:
+  <em>Coverage</em> (0 WildChat hits counts as partial informative absence, not full evidence),
+  <em>Match Quality</em> (exact Trends matches score above broad Wikipedia topics or ordinal bands), and
+  <em>Signal Agreement</em> (<code>1 &minus; std(active_scores)/50</code> — contradicting signals actively lower confidence).
+</p>
+
+<h2>5. Technology Stack &amp; Repository Layout</h2>
+<p>
+  <span class="pill">Python 3.10</span>
+  <span class="pill">Streamlit</span>
+  <span class="pill">Pandas</span>
+  <span class="pill">NumPy</span>
+  <span class="pill">Plotly</span>
+  <span class="pill">spaCy (en_core_web_sm)</span>
+  <span class="pill">Sentence Transformers (MiniLM-L6-v2)</span>
+  <span class="pill">Scikit-learn</span>
+  <span class="pill">Hugging Face Datasets</span>
+  <span class="pill">Requests</span>
+  <span class="pill">tqdm</span>
+  <span class="pill">CSV / JSON storage</span>
+</p>
+<table>
+  <thead>
+    <tr>
+      <th style="width:24%;">Module / Path</th>
+      <th style="width:76%;">Responsibility</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>app.py</code></td><td>Clean 3-tab Streamlit UI (<em>Estimate Demand</em>, <em>Data Signals</em>, <em>How It Works</em>) with zero upload widgets, live status pills, Plotly charts, audit cards, CSV export, and PDF report download.</td></tr>
+    <tr><td><code>src/nlp_processor.py</code></td><td>spaCy + regex normalization, currency parsing (<code>₹20,000</code>, <code>Rs. 15k</code>, <code>lakh</code>), intent classification, query &amp; concept extraction.</td></tr>
+    <tr><td><code>src/live_signals.py</code></td><td>Thread-safe Google Suggest (IN) &amp; Wikimedia Pageviews clients with 24h cache and <strong>stale-cache offline fallback</strong>.</td></tr>
+    <tr><td><code>src/trends_loader.py</code></td><td>Dynamic Google Trends parser (metadata rows, region suffixes, zeros, <code>&lt;1</code> proxy flag, momentum stats).</td></tr>
+    <tr><td><code>src/ahrefs_loader.py</code></td><td>Explicit <code>log10</code> ordinal scorer (0–6) with bounded non-additive breadth bonus (max +10 pts).</td></tr>
+    <tr><td><code>src/wildchat_streamer.py</code></td><td>Streaming HF scanner &amp; schema inspector; India filter, user-turn extraction, fault-tolerant partial saves.</td></tr>
+    <tr><td><code>src/semantic_matcher.py</code></td><td>Cached MiniLM-L6-v2 (<code>local_files_only=True</code>) → scikit-learn TF-IDF → NumPy OOV-normalized cosine fallback.</td></tr>
+    <tr><td><code>src/demand_estimator.py</code></td><td>Parallel live signal orchestration, per-question weight re-normalization, 3-pillar confidence &amp; explanations.</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== PAGE 2 ==================== -->
+<div class="page-break"></div>
+
+<h2>6. Verified Results — Initial Sample Questions (Zero Manual Uploads)</h2>
+<p>
+  Evaluated locally using <code>spaCy:en_core_web_sm</code>, <code>all-MiniLM-L6-v2</code>, live Google Suggest (India), live Wikimedia Pageviews
+  (last 3 completed months), Google Trends India CSV (92 daily rows), and WildChat-1M India (856 user prompts from 10,000 streamed conversations;
+  India ranked #7 country globally with 296 matched rows, 286 English).
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:5%;" class="ctr">Rank</th>
+      <th style="width:32%;">Question</th>
+      <th style="width:13%;">Intent</th>
+      <th style="width:7%;" class="num">Index</th>
+      <th style="width:7%;" class="num">Share</th>
+      <th style="width:11%;" class="ctr">Confidence</th>
+      <th style="width:7%;" class="num">Suggest</th>
+      <th style="width:7%;" class="num">Wiki/mo</th>
+      <th style="width:6%;" class="num">Trends</th>
+      <th style="width:5%;" class="num">WC</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="ctr"><strong>1</strong></td>
+      <td>Which is the best mattress in India?</td>
+      <td>recommendation</td>
+      <td class="num"><strong>37.67</strong></td>
+      <td class="num">28.8%</td>
+      <td class="ctr">61.2% (Med)</td>
+      <td class="num">63.7</td>
+      <td class="num">3,737</td>
+      <td class="num">22.35</td>
+      <td class="num">0</td>
+    </tr>
+    <tr>
+      <td class="ctr"><strong>2</strong></td>
+      <td>Which mattress is good for back pain?</td>
+      <td>problem_solution</td>
+      <td class="num"><strong>37.52</strong></td>
+      <td class="num">28.7%</td>
+      <td class="ctr">59.3% (Med)</td>
+      <td class="num">68.7</td>
+      <td class="num">3,396</td>
+      <td class="num">17.24</td>
+      <td class="num">0</td>
+    </tr>
+    <tr>
+      <td class="ctr"><strong>3</strong></td>
+      <td>Is Wakefit better than Sleepwell?</td>
+      <td>comparison</td>
+      <td class="num"><strong>29.68</strong></td>
+      <td class="num">22.7%</td>
+      <td class="ctr">56.2% (Med)</td>
+      <td class="num">68.0</td>
+      <td class="num">783</td>
+      <td class="num">0.31</td>
+      <td class="num">0</td>
+    </tr>
+    <tr>
+      <td class="ctr"><strong>4</strong></td>
+      <td>Which mattress should I buy under ₹20,000?</td>
+      <td>price_budget</td>
+      <td class="num"><strong>25.94</strong></td>
+      <td class="num">19.8%</td>
+      <td class="ctr">57.1% (Med)</td>
+      <td class="num">56.1</td>
+      <td class="num">3,737*</td>
+      <td class="num">0.00</td>
+      <td class="num">0</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="diagram-box" style="padding:6px 10px;">
+  <div style="font-size:7.6pt;font-weight:700;color:#0f172a;margin-bottom:3px;">Relative Monthly Demand Index (0–100) — Sample Question Comparison</div>
+  <div class="bar-wrap">
+    <div class="bar-row">
+      <div class="bar-label">#1 Best mattress in India</div>
+      <div class="bar-track"><div class="bar-fill" style="width:37.7%;background:#0f766e;"></div></div>
+      <div class="bar-val">37.7 (28.8%)</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">#2 Mattress good for back pain</div>
+      <div class="bar-track"><div class="bar-fill" style="width:37.5%;background:#0d9488;"></div></div>
+      <div class="bar-val">37.5 (28.7%)</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">#3 Wakefit better than Sleepwell</div>
+      <div class="bar-track"><div class="bar-fill" style="width:29.7%;background:#2563eb;"></div></div>
+      <div class="bar-val">29.7 (22.7%)</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">#4 Mattress under ₹20,000</div>
+      <div class="bar-track"><div class="bar-fill" style="width:25.9%;background:#d97706;"></div></div>
+      <div class="bar-val">25.9 (19.8%)</div>
+    </div>
+  </div>
+</div>
+
+<p class="small-note">
+  *0.80× specificity discount adjusted the Wikipedia score from 56.6 → 45.3 because the broad "Mattress" article does not directly represent the "under ₹20,000" price constraint.
+  Google Trends 92-day stats: best mattress in India (mean 17.27, 33.7% active days), back pain (10.89, 25.0%), Wakefit vs Sleepwell (0.05, 1.1%), under 20000 (0.00, 0.0%).
+</p>
+
+<p>
+  <strong>Key Takeaways:</strong> Broad buying intent (#1) and problem-led intent (#2) finish nearly tied (28.8% vs. 28.7% share),
+  supported consistently by Google Trends and Indian autocomplete data. The brand comparison (#3) carries the lowest inter-signal
+  agreement (<strong>44%</strong> vs. <strong>64%</strong> for #1) because autocomplete interest is high (68.0) while daily Google Trends
+  activity is almost flat (0.31). The budget query (#4) ranks fourth with lower autocomplete precision and zero daily Trends spikes.
+  WildChat returned 0 matches above 0.45 similarity (closest: 0.192–0.321), reflecting early WildChat's heavy skew toward coding and general chat.
+</p>
+
+<h2>7. Generalization Proof — Unseen Cross-Domain Questions</h2>
+<p>
+  Four completely unrelated questions were run with zero configuration changes. <strong>None matched the local Google Trends CSV</strong>
+  (zero false positives), so weights automatically shifted to live APIs + WildChat:
+</p>
+<table>
+  <thead>
+    <tr>
+      <th style="width:5%;" class="ctr">Rank</th>
+      <th style="width:39%;">Unseen Question</th>
+      <th style="width:14%;">Intent</th>
+      <th style="width:8%;" class="num">Index</th>
+      <th style="width:10%;" class="ctr">Confidence</th>
+      <th style="width:8%;" class="num">Suggest</th>
+      <th style="width:9%;" class="num">Wiki/mo</th>
+      <th style="width:7%;" class="ctr">Trends</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td class="ctr"><strong>1</strong></td><td>Is iPhone 16 better than Samsung S25?</td><td>comparison</td><td class="num"><strong>54.72</strong></td><td class="ctr">54.4%</td><td class="num">73.6</td><td class="num">59,224</td><td class="ctr">None</td></tr>
+    <tr><td class="ctr"><strong>2</strong></td><td>Which running shoes are good under ₹5,000?</td><td>price_budget</td><td class="num"><strong>40.86</strong></td><td class="ctr">52.9%</td><td class="num">57.9</td><td class="num">10,023</td><td class="ctr">None</td></tr>
+    <tr><td class="ctr"><strong>3</strong></td><td>Which is the best laptop for coding in India?</td><td>recommendation</td><td class="num"><strong>33.59</strong></td><td class="ctr">47.9%</td><td class="num">35.2</td><td class="num">15,488</td><td class="ctr">None</td></tr>
+    <tr><td class="ctr"><strong>4</strong></td><td>How do I start a SIP mutual fund in India?</td><td>informational</td><td class="num"><strong>20.05</strong></td><td class="ctr">50.6%</td><td class="num">20.5</td><td class="num">373</td><td class="ctr">None</td></tr>
+  </tbody>
+</table>
+<p class="small-note">
+  Notice the ranking mirrors everyday Indian search interest, while confidence drops naturally compared to the matched set (47.9–54.4% vs. 56.2–61.2%) because fewer signals applied.
+</p>
+
+<h2>8. Bugs Caught, Optimizations &amp; Fallbacks</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width:27%;">Issue / Bottleneck</th>
+      <th style="width:35%;">Root Cause</th>
+      <th style="width:38%;">Fix / Optimization Implemented</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>TF-IDF false match</strong> (laptop → mattress, <code>0.866</code>)</td>
+      <td>In a 4-row corpus, IDF crushed the shared topic noun; modifiers (<em>best</em>, <em>india</em>) dominated &amp; OOV words left the L2 norm</td>
+      <td>Damped IDF for small corpora (&lt;20 docs), down-weighted generic modifiers, kept OOV tokens in norm → <strong><code>0.866 → 0.045</code></strong></td>
+    </tr>
+    <tr>
+      <td><strong>MiniLM leakage</strong> (laptop → mattress, <code>0.487</code>)</td>
+      <td>Initial 0.40 embedding threshold was too loose for short shopping queries</td>
+      <td>Raised keyword cosine threshold to <strong><code>0.55</code></strong> → 0 false positives on all 4 unseen questions</td>
+    </tr>
+    <tr>
+      <td><strong>Suggest <code>100.0</code> saturation</strong></td>
+      <td><code>top_relevance</code> + <code>count/10</code> saturated two queries to 100.0, distorting order</td>
+      <td>Switched to <strong>mean</strong> relevance, breadth vs. 15, and exact-phrase precision (capped at <code>95</code>)</td>
+    </tr>
+    <tr>
+      <td><strong>Overconfident certainty scores</strong></td>
+      <td>Hardcoded <code>0.85</code> quality on any non-empty API result masked disagreement</td>
+      <td>Replaced with 3-pillar Coverage + Quality + Agreement model capped at <strong><code>85%</code></strong></td>
+    </tr>
+    <tr>
+      <td><strong>Sequential API latency &amp; expired cache</strong></td>
+      <td>Questions fetched one by one; cache entries &gt;24h dropped offline</td>
+      <td>Added <code>ThreadPoolExecutor</code> parallel fetching, thread-local sessions, batched cache write &amp; <strong>stale-cache fallback</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Slow offline MiniLM reload</strong></td>
+      <td>Hugging Face Hub HEAD retries before checking local cache</td>
+      <td>Prioritized <code>local_files_only=True</code> + in-memory embedding cache for instant re-scoring</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="two-col">
+  <div class="col">
+    <h2>9. Reliability &amp; Verification</h2>
+    <ul>
+      <li><strong>5 Fallback Layers:</strong> (1) 24h cache + stale-cache fallback on outage; (2) per-question weight re-normalization; (3) <code>spaCy → blank+regex → pure regex</code> NLP; (4) cached <code>MiniLM → TF-IDF → NumPy</code> similarity; (5) fault-tolerant WildChat streaming with partial saves.</li>
+      <li><strong>Automated Testing:</strong> <code>8/8</code> unit &amp; integration tests pass (<code>tests/test_pipeline.py</code>) covering Trends parsing, Ahrefs ordinal logic, currency/intent NLP, and end-to-end scoring.</li>
+      <li><strong>Live UI Check:</strong> Streamlit <code>AppTest</code> verified all 3 tabs render with <code>0</code> exceptions and <code>0</code> deprecation warnings; deployed live on Streamlit Community Cloud.</li>
+    </ul>
+  </div>
+  <div class="col">
+    <h2>10. Honest Limitations &amp; Next Steps</h2>
+    <ul>
+      <li><strong>Proxy ≠ exact count:</strong> The 0–100 index measures relative demand and share. True monthly prompt counts require calibration against proprietary prompt or referral logs.</li>
+      <li><strong>WildChat sample bias:</strong> Early slices favor coding/general English chat. Scaling streaming to <code>50,000+</code> (or adding community Q&amp;A corpora) boosts retail-product coverage.</li>
+      <li><strong>Google Trends daily sparsity:</strong> Very low-volume queries collapse to <code>0</code> at daily granularity and rescale inside each batch.</li>
+      <li><strong>Next upgrades:</strong> Broaden AI prompt datasets, add async caching, and fit a monotonic calibration curve once benchmark counts are available.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>11. Deployment &amp; How to Use</h2>
+<p>
+  <strong>Public Live URL:</strong> <a href="https://ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app/" style="color:#0f766e;font-weight:600;text-decoration:none;">https://ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app/</a>
+  &nbsp;|&nbsp; Auto-redeploys automatically from GitHub <code>main</code> (~30–60s per push).<br>
+  <strong>Local Run:</strong> <code>pip install -r requirements-full.txt &amp;&amp; python -m spacy download en_core_web_sm &amp;&amp; streamlit run app.py</code> (runs full MiniLM + spaCy mode).<br>
+  <strong>Expand WildChat Sample:</strong> <code>python scripts/fetch_wildchat_india.py --max-scan 50000</code> (or use the one-click slider inside the <em>Data Signals</em> tab).
+</p>
+
+</body>
+</html>

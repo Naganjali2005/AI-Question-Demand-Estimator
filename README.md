@@ -1,6 +1,8 @@
 # Generalized AI Question Demand Estimation System
 
-A domain-agnostic, zero-upload prototype that estimates **relative monthly demand in India (0–100 index)** for natural language questions asked on AI platforms (ChatGPT, Gemini, Perplexity), built for the Wakefit Assessment.
+**Live App:** [ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app](https://ai-question-demand-estimator-btnzr2lfsj8ruzfs7zjhb2.streamlit.app/)
+
+A domain-agnostic, zero-upload prototype that estimates **relative monthly demand in India (0–100 index)** for natural language questions asked on AI platforms (ChatGPT, Gemini, Perplexity).
 
 ## Key Capabilities
 - **Zero manual uploads:** Automatically queries live **Google India Autocomplete (`gl=in`)** and **Wikimedia Monthly Pageviews REST API** for any question from any domain.

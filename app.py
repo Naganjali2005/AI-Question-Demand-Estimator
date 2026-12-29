@@ -488,19 +488,31 @@ def main() -> None:
             )
 
             # Export / Save row
-            b1, b2, _ = st.columns([1.2, 1.4, 3.0])
+            pdf_path = Path(__file__).resolve().parent / "AI_Question_Demand_Estimation_Report.pdf"
+            b1, b2, b3, _ = st.columns([1.3, 1.15, 1.35, 1.8])
             with b1:
                 st.download_button(
                     "Download Results (CSV)",
                     data=res_df.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"),
                     file_name="ai_demand_results.csv",
                     mime="text/csv",
+                    key="dl_results_csv",
                     width="stretch",
                 )
             with b2:
                 if st.button("Save Snapshot", width="stretch"):
                     _persist_run(res_df, output.effective_weights, output.nlp_backend, output.similarity_backend)
                     st.success("Saved to `data/processed/demand_results.csv`.")
+            with b3:
+                if pdf_path.exists():
+                    st.download_button(
+                        "Download Report (PDF)",
+                        data=pdf_path.read_bytes(),
+                        file_name="AI_Question_Demand_Estimation_Report.pdf",
+                        mime="application/pdf",
+                        key="dl_report_pdf_main",
+                        width="stretch",
+                    )
 
             # Plain-English breakdown per question
             st.markdown("#### Why Did Each Question Get This Score?")
@@ -648,6 +660,16 @@ and mutual funds live.
 - Google Trends daily exports zero out very low-volume queries and re-scale curves inside the queried cohort.
             """
         )
+        pdf_path = Path(__file__).resolve().parent / "AI_Question_Demand_Estimation_Report.pdf"
+        if pdf_path.exists():
+            st.download_button(
+                "Download Full Technical Report (PDF)",
+                data=pdf_path.read_bytes(),
+                file_name="AI_Question_Demand_Estimation_Report.pdf",
+                mime="application/pdf",
+                key="dl_report_pdf_docs",
+                width="content",
+            )
 
 
 if __name__ == "__main__":
