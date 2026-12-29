@@ -1,0 +1,16 @@
+# Full local ML stack (includes dense embeddings & spaCy model support)
+# For Streamlit Community Cloud (1 GB RAM free tier), requirements.txt uses
+# lightweight scikit-learn TF-IDF + regex fallbacks automatically.
+streamlit>=1.36.0
+pandas>=2.1.0
+numpy>=1.26.0
+plotly>=5.20.0
+spacy>=3.7.0
+sentence-transformers>=3.0.0
+scikit-learn>=1.4.0
+datasets>=2.19.0
+requests>=2.31.0
+tqdm>=4.66.0
+pyarrow>=15.0.0
+pytest>=8.0.0
+python-docx>=1.1.0

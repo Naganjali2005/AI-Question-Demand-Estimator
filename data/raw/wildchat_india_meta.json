@@ -1,0 +1,106 @@
+{
+  "dataset_name": "allenai/WildChat-1M",
+  "target_country": "India",
+  "requested_max_scan": 10000,
+  "scanned_conversations": 10000,
+  "india_conversations": 295,
+  "extracted_user_prompts": 856,
+  "malformed_rows_skipped": 0,
+  "observed_top_countries": [
+    [
+      "China",
+      2478
+    ],
+    [
+      "United States",
+      1176
+    ],
+    [
+      "Russia",
+      963
+    ],
+    [
+      "Canada",
+      356
+    ],
+    [
+      "Hong Kong",
+      341
+    ],
+    [
+      "France",
+      320
+    ],
+    [
+      "India",
+      296
+    ],
+    [
+      "United Kingdom",
+      252
+    ],
+    [
+      "Germany",
+      238
+    ],
+    [
+      "New Zealand",
+      209
+    ],
+    [
+      "Singapore",
+      204
+    ],
+    [
+      "Japan",
+      193
+    ],
+    [
+      "Spain",
+      184
+    ],
+    [
+      "Italy",
+      183
+    ],
+    [
+      "Türkiye",
+      168
+    ]
+  ],
+  "observed_languages_in_india": [
+    [
+      "English",
+      286
+    ],
+    [
+      "Latin",
+      3
+    ],
+    [
+      "Sotho",
+      2
+    ],
+    [
+      "Maori",
+      2
+    ],
+    [
+      "Albanian",
+      1
+    ],
+    [
+      "Welsh",
+      1
+    ]
+  ],
+  "detected_fields": {
+    "country": "country",
+    "conversation_id": "conversation_hash",
+    "language": "language",
+    "timestamp": "timestamp",
+    "model": "model"
+  },
+  "warnings": [],
+  "run_timestamp_utc": "2026-12-29T10:07:38.306462+00:00"
+}

@@ -1,0 +1,13 @@
+# Cloud-safe requirements for Streamlit Community Cloud (fast install, low RAM).
+# The app automatically falls back to scikit-learn TF-IDF + regex NLP when
+# torch / sentence-transformers / spaCy are not installed.
+# For full local MiniLM + spaCy mode, run: pip install -r requirements-full.txt
+streamlit>=1.36.0
+pandas>=2.1.0
+numpy>=1.26.0
+plotly>=5.20.0
+scikit-learn>=1.4.0
+datasets>=2.19.0
+requests>=2.31.0
+tqdm>=4.66.0
+pyarrow>=15.0.0

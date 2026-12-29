@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+*.tmp
+data/processed/live_signals_cache.json
+data/processed/evaluation_log.json
+.env
+.DS_Store
+Thumbs.db

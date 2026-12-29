@@ -1,0 +1,5 @@
+﻿keyword,region,observations,date_start,date_end,mean_interest,median_interest,max_interest,nonzero_mean_interest,nonzero_days,nonzero_days_pct,recent_window_days,recent_mean_interest,momentum_ratio,lt_one_count,raw_composite_score,relative_trends_score
+best mattress in India,India,92,2026-09-29,2026-12-29,17.27,0.0,100.0,51.26,31,33.7,23,23.26,1.35,0,22.35,100.0
+mattress for back pain,India,92,2026-09-29,2026-12-29,10.89,0.0,81.0,43.57,23,25.0,23,22.65,2.08,0,17.24,77.14
+Wakefit vs Sleepwell,India,92,2026-09-29,2026-12-29,0.05,0.0,5.0,5.0,1,1.09,23,0.22,4.0,0,0.31,1.39
+mattress under 20000,India,92,2026-09-29,2026-12-29,0.0,0.0,0.0,0.0,0,0.0,23,0.0,1.0,0,0.0,0.0
